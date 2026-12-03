@@ -770,6 +770,32 @@
         <button class="btn btn-primary" id="openTrackingFormBtn" style="width:100%;">Open pre-filled tracking form ↗</button>
       </div>
 
+      <!-- Manual payout form (only for responses that add an extra payout) -->
+      <div class="track-panel" id="payoutPanel" style="display:none;">
+        <div class="track-head">Manual payout form</div>
+        <p class="track-note">Ticket ID, Order ID and Amount (the additional amount) are carried over automatically, and Reason is set to “DP is eligible”. Just add the details below, then review and submit in the new tab.</p>
+        <div class="rca-inputs">
+          <div class="field-row">
+            <label for="payout_feid">FE ID</label>
+            <input type="text" id="payout_feid" placeholder="e.g. FE2766533">
+          </div>
+          <div class="field-row">
+            <label for="payout_internal">Internal Order ID</label>
+            <input type="text" id="payout_internal" placeholder="e.g. 961087822">
+          </div>
+        </div>
+        <div class="field-row">
+          <label for="payout_date">Order Date</label>
+          <input type="date" id="payout_date">
+        </div>
+        <span class="toggle-label">Type of payout</span>
+        <div class="toggle-group" id="payoutTypeToggle">
+          <button type="button" class="opt" data-val="order">Order Pay</button>
+          <button type="button" class="opt" data-val="ldrp">Long Distance Return Pay</button>
+        </div>
+        <button class="btn btn-primary" id="openPayoutFormBtn" style="width:100%;">Open pre-filled manual payout form ↗</button>
+      </div>
+
       <!-- Disposition section in result -->
       <div class="track-panel" id="dispositionPanel">
         <div class="track-head">Disposition</div>
@@ -972,6 +998,26 @@ const SUBISSUE_MAP = {
   PNR : "Payout not received in bank account",
   ANR : "Amount not received in bank"
 };
+
+/* ---------------------------------------------------------------------
+   MANUAL PAYOUT FORM CONFIG
+   Paste the form's normal share link (ending in /viewform) below.
+--------------------------------------------------------------------- */
+const PAYOUT_FORM_BASE_URL = "https://docs.google.com/forms/d/e/1FAIpQLSfwhR6v6Z_eoj2Bzf_q4M4X67ovTNAiYrSBEHnJ_-d-CFAuvw/viewform";
+
+const PAYOUT_ENTRIES = {
+  feid: "entry.2076715980",
+  orderid: "entry.2080328693",
+  internalOrderId: "entry.433123800",
+  orderDate: "entry.1156300019",
+  payoutType: "entry.1359671552",
+  reason: "entry.247080616",
+  amount: "entry.1952529521",
+  ticketid: "entry.1593644840"
+};
+const PAYOUT_TYPE_MAP = { order: "Distance Payout", ldrp: "LDRP (Long Distance Return Payout)" };
+const PAYOUT_REASON = "DP is eligible";
+let payoutType = "order";
 
 const STATUS_MAP = { fresh: "Fresh Open", reopen: "Reopen" };
 const CALL_MAP = { yes: "Yes", no: "No", na: "NA for Fresh Ticket" };
@@ -1510,6 +1556,7 @@ function showResult(text, ticketid){
   document.getElementById("resultOverlay").classList.add("show");
   copyToClipboard(text);
   renderTrackPanel();
+  renderPayoutPanel();
   
   // Show current disposition
   const dispo = currentResponse.disposition || null;
@@ -1598,6 +1645,57 @@ function buildFormURL(){
 function openTrackingForm(){
   const url = buildFormURL();
   window.open(url, "_blank", "noopener");
+}
+
+/* ---------------------------------------------------------------------
+   MANUAL PAYOUT FORM PANEL
+   Shown only when the generated response carries an {additional-amount}
+   field, i.e. whenever an extra payout is being initiated.
+--------------------------------------------------------------------- */
+function getAdditionalAmountKey(){
+  return Object.keys(currentValues).find(k => k.toLowerCase() === "additional-amount") || null;
+}
+
+function renderPayoutPanel(){
+  const panel = document.getElementById("payoutPanel");
+  if(!panel) return;
+  const eligible = !!getAdditionalAmountKey();
+  panel.style.display = eligible ? "block" : "none";
+  if(!eligible) return;
+
+  document.getElementById("payout_feid").value = "";
+  document.getElementById("payout_internal").value = "";
+  document.getElementById("payout_date").value = "";
+  payoutType = currentResponse && currentResponse.catId === "ldrp" ? "ldrp" : "order";
+  setToggle("payoutTypeToggle", payoutType);
+}
+
+function buildPayoutFormURL(){
+  const amountKey = getAdditionalAmountKey();
+  const ticketid = currentValues.ticketid || (document.getElementById("track_ticketid")?.value.trim() || "");
+  const orderid = currentValues.orderid || (document.getElementById("track_orderid")?.value.trim() || "");
+
+  const params = new URLSearchParams();
+  params.set("usp", "pp_url");
+  const put = (key, val) => { if(val) params.set(key, val); };
+  put(PAYOUT_ENTRIES.feid, document.getElementById("payout_feid").value.trim());
+  put(PAYOUT_ENTRIES.orderid, orderid);
+  put(PAYOUT_ENTRIES.internalOrderId, document.getElementById("payout_internal").value.trim());
+  put(PAYOUT_ENTRIES.orderDate, document.getElementById("payout_date").value);
+  put(PAYOUT_ENTRIES.payoutType, PAYOUT_TYPE_MAP[payoutType]);
+  put(PAYOUT_ENTRIES.reason, PAYOUT_REASON);
+  put(PAYOUT_ENTRIES.amount, amountKey ? String(currentValues[amountKey]).trim() : "");
+  put(PAYOUT_ENTRIES.ticketid, ticketid);
+
+  return PAYOUT_FORM_BASE_URL + "?" + params.toString();
+}
+
+function openPayoutForm(){
+  if(!/^https?:\/\//.test(PAYOUT_FORM_BASE_URL)){
+    alert("The manual payout form link hasn't been added yet. Paste it into PAYOUT_FORM_BASE_URL in the code.");
+    return;
+  }
+  window.open(buildPayoutFormURL(), "_blank", "noopener");
 }
 
 /* ---------------------------------------------------------------------
@@ -1968,6 +2066,12 @@ function bindEvents(){
     callAttempt = btn.dataset.val; setToggle("callToggle", callAttempt);
   });
   document.getElementById("openTrackingFormBtn").addEventListener("click", openTrackingForm);
+
+  document.getElementById("payoutTypeToggle").addEventListener("click",(e)=>{
+    const btn = e.target.closest(".opt"); if(!btn) return;
+    payoutType = btn.dataset.val; setToggle("payoutTypeToggle", payoutType);
+  });
+  document.getElementById("openPayoutFormBtn").addEventListener("click", openPayoutForm);
 
   document.getElementById("srPopupClose").addEventListener("click", closeSrPopup);
   document.getElementById("srPopupOverlay").addEventListener("click",(e)=>{

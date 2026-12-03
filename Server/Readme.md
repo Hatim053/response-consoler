@@ -88,3 +88,6 @@ Call `saveSharedData()` right after whatever action mutates `CATEGORIES` in your
 
 - No auth is included — anyone with the URL can read/write. Add an API key check in `server.js` if this needs to be locked down.
 - If you want *live* updates without a refresh (not just "next visit"), that needs polling or WebSockets — let me know if you want that added.
+
+Auth is in the content management application and also for the rest of the Javascript program is still getting executed on the platform.
+Moreover , React comes here in the game with the optimized rendering algorithmn and making the code more re-usable by making them classified 
