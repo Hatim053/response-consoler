@@ -151,6 +151,29 @@
   .rca-actions{display:flex;gap:10px;flex-wrap:wrap;}
   .rca-hint{font-size:12px;color:var(--warn);margin:10px 0 0;}
   @media (max-width:560px){ .rca-inputs{grid-template-columns:1fr;} }
+  .rca-result{
+    margin-top:14px;padding:12px 14px;border:1px solid var(--border);border-radius:10px;
+    background:var(--surface-alt);
+  }
+  .rca-result-head{
+    display:flex;justify-content:space-between;gap:10px;margin-bottom:10px;
+    font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:0.04em;
+    text-transform:uppercase;color:var(--muted);
+  }
+  .rca-result-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .rca-result-item{
+    background:var(--surface);border:1px solid var(--border);border-radius:9px;
+    padding:10px 12px;display:flex;flex-direction:column;gap:4px;
+  }
+  .rca-result-label{font-size:11.5px;color:var(--muted);font-weight:600;}
+  .rca-result-val{font-family:'JetBrains Mono',monospace;font-size:18px;font-weight:600;color:var(--ink);}
+  .rca-copy{
+    align-self:flex-start;background:none;border:1px solid var(--border);border-radius:7px;
+    padding:3px 9px;font-size:11.5px;font-weight:600;color:var(--muted);
+  }
+  .rca-copy:hover{color:var(--ink);border-color:#C7D3CC;}
+  .rca-result-note{font-size:12px;color:var(--warn);margin:8px 0 0;}
+  @media (max-width:560px){ .rca-result-grid{grid-template-columns:1fr;} }
 
   .mini-search{
     display:flex;align-items:center;gap:8px;background:var(--surface);
@@ -641,22 +664,34 @@
 
     <div class="rca-panel" id="rcaPanel" style="display:none;">
       <div class="rca-panel-head">⚡ Automate RCA</div>
-      <div class="rca-inputs">
-        <div class="field-row">
-          <label for="rcaFeId">FE ID</label>
-          <input type="text" id="rcaFeId" placeholder="e.g. FE10119968">
-        </div>
-        <div class="field-row">
-          <label for="rcaOrderId">Order ID</label>
-          <input type="text" id="rcaOrderId" placeholder="e.g. 2553271057">
-        </div>
+      <div class="field-row">
+        <label for="rcaOrderId">Order ID</label>
+        <input type="text" id="rcaOrderId" placeholder="e.g. 2553271057">
       </div>
       <div class="rca-actions">
-        <button class="btn btn-primary" id="rcaOpenBtn" type="button">Open RCA tabs</button>
-        <button class="btn btn-ghost" id="rcaCloseBtn" type="button" style="display:none;">Close all RCA tabs</button>
+        <button class="btn btn-primary" id="rcaOpenBtn" type="button">Get payout details</button>
       </div>
-      <p class="rca-hint" id="rcaCopyNote" style="display:none;color:var(--accent-dark);">✅ Order ID copied to clipboard — for the Shipment tab, click into its search field and paste (Ctrl+V) instead of retyping.</p>
-      <p class="rca-hint" id="rcaHint" style="display:none;">Only some tabs opened — your browser blocked the rest as pop-ups. Click the pop-up-blocked icon in the address bar and choose "Always allow" for this site, then try again.</p>
+      <div class="rca-result" id="rcaResult" style="display:none;">
+        <div class="rca-result-head">
+          <span id="rcaResultTitle">Payout details</span>
+          <span id="rcaResultTime"></span>
+        </div>
+        <div class="rca-result-grid">
+          <div class="rca-result-item">
+            <span class="rca-result-label">Total earnings</span>
+            <span class="rca-result-val" id="rcaTotalVal">—</span>
+            <button type="button" class="rca-copy" data-copy="rcaTotalVal">Copy</button>
+          </div>
+          <div class="rca-result-item">
+            <span class="rca-result-label" id="rcaAmountLabel">First ledger amount</span>
+            <span class="rca-result-val" id="rcaAmountVal">—</span>
+            <button type="button" class="rca-copy" data-copy="rcaAmountVal">Copy</button>
+          </div>
+        </div>
+        <p class="rca-result-note" id="rcaResultNote" style="display:none;"></p>
+      </div>
+      <p class="rca-hint" id="rcaScriptHint" style="display:none;"></p>
+      <p class="rca-hint" id="rcaHint" style="display:none;">Your browser blocked the pop-up. Click the pop-up-blocked icon in the address bar, choose "Always allow" for this site, then try again.</p>
     </div>
 
     <div class="mini-search">
@@ -975,7 +1010,7 @@ const R = "%%R%%";
 /* ---------------------------------------------------------------------
    GOOGLE FORM TRACKER CONFIG
 --------------------------------------------------------------------- */
-const FORM_BASE_URL = "https://docs.google.com/forms/d/e/1FAIpQLSe7qrSJxuJz4PG_Pp3KKoRkVMq-_Mz9odyR6bZs4kKe8FtMRA/viewform?usp=header";
+const FORM_BASE_URL = "https://docs.google.com/forms/d/e/1FAIpQLSe7qrSJxuJz4PG_Pp3KKoRkVMq-_Mz9odyR6bZs4kKe8FtMRA/viewform";
 
 const FORM_ENTRIES = {
   ticketid: "entry.1471750321",
@@ -995,8 +1030,8 @@ const SUBISSUE_MAP = {
   updatenumber: "Change Mobile Number",
   updateaccount: "Update Bank Account",
   referralbonus: "Referral Bonus",
-  PNR : "Payout not received in bank account",
-  ANR : "Amount not received in bank"
+  pnr: "Payout not received in bank account",
+  anr: "Amount not received in bank"
 };
 
 /* ---------------------------------------------------------------------
@@ -1175,60 +1210,143 @@ function openCategory(catId){
   document.getElementById("addResponseBtn").style.display = editUnlocked ? "block" : "none";
   document.getElementById("rcaPanel").style.display = (catId === "orderpay") ? "block" : "none";
   document.getElementById("rcaHint").style.display = "none";
-  document.getElementById("rcaCloseBtn").style.display = rcaWindows.length ? "inline-flex" : "none";
   renderRespList("");
   window.scrollTo({top:0, behavior:"instant"});
 }
 
 /* ---------------------------------------------------------------------
    AUTOMATE RCA — Order Pay only.
-   Opens 4 tabs (3 keyed on Order ID, 1 on FE ID) and can close them all
-   again in one click. Nothing here is saved or synced — it's just a
-   local shortcut for opening the right lookup tools.
+   Opens just the Order Payout page for the order. The Tampermonkey script
+   reads the numbers from it, sends them back here, and closes that tab.
+   Nothing here is saved or synced.
 --------------------------------------------------------------------- */
-const RCA_LINKS = [
-  { key: "orderid", build: id => `https://lifeline.blinkit.com/lifeline?type=order_id&value=${id}&org_id=1` },
-  { key: "orderid", build: id => `https://dashboard.runnr.in/order-payout/blinkit/order_id/${id}` },
-  { key: "orderid", build: id => `https://dashboard.runnr.in/orders` },
-  { key: "feid",    build: id => `https://ops.runnr.in/admin/driver_support?driver_id=${id}#!#rate_card` }
-];
-let rcaWindows = [];
+const RCA_PAYOUT_URL = id => `https://dashboard.runnr.in/order-payout/blinkit/order_id/${id}#rc-auto`;
+let rcaWindow = null;
+let rcaWaitTimer = null;
 
-function openRcaTabs(){
-  const feId = document.getElementById("rcaFeId").value.trim();
+function openRcaLookup(){
   const orderId = document.getElementById("rcaOrderId").value.trim();
-  if(!feId || !orderId){
-    alert("Please enter both FE ID and Order ID.");
+  if(!orderId){
+    alert("Please enter the Order ID.");
     return;
   }
 
-  // Copy Order ID to clipboard so it's ready to paste into any dashboard
-  // that doesn't accept it as a URL parameter (e.g. the Shipment search page).
-  if(navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(orderId).catch(()=>{});
+  resetRcaResult();
+  if(!rcaScriptInstalled()) return;   // resetRcaResult already explains why
+
+  rcaWindow = window.open(RCA_PAYOUT_URL(encodeURIComponent(orderId)), "_blank");
+  document.getElementById("rcaHint").style.display = rcaWindow ? "none" : "block";
+  if(!rcaWindow){
+    document.getElementById("rcaResult").style.display = "none";
+    return;
   }
 
-  rcaWindows = RCA_LINKS.map(link=>{
-    const id = link.key === "orderid" ? orderId : feId;
-    return window.open(link.build(encodeURIComponent(id)), "_blank");
+  clearTimeout(rcaWaitTimer);
+  rcaWaitTimer = setTimeout(()=>{
+    const noteEl = document.getElementById("rcaResultNote");
+    document.getElementById("rcaResultTitle").textContent = "No data received yet";
+    noteEl.textContent = "Make sure you're logged in to the dashboard and the Tampermonkey script is enabled, then try again.";
+    noteEl.style.display = "block";
+  }, 25000);
+}
+
+/* ---------------------------------------------------------------------
+   RCA PAYOUT DETAILS
+   A small Tampermonkey script (response-console-rca.user.js) reads the
+   Order Payout tab's own data and hands total earnings + the first ledger
+   amount to this page. This app never calls the dashboard itself.
+--------------------------------------------------------------------- */
+function rcaScriptInstalled(){
+  return document.documentElement.hasAttribute("data-rc-userscript");
+}
+
+function resetRcaResult(){
+  const card = document.getElementById("rcaResult");
+  const hint = document.getElementById("rcaScriptHint");
+  if(!rcaScriptInstalled()){
+    card.style.display = "none";
+    hint.textContent = "Payout details can't be shown automatically because the Response Console Tampermonkey script isn't detected in this browser. Install it once, then reload this page.";
+    hint.style.display = "block";
+    return;
+  }
+  hint.style.display = "none";
+  card.style.display = "block";
+  document.getElementById("rcaResultTitle").textContent = "Waiting for the Order Payout tab…";
+  document.getElementById("rcaResultTime").textContent = "";
+  document.getElementById("rcaAmountLabel").textContent = "First ledger amount";
+  ["rcaTotalVal","rcaAmountVal"].forEach(id=>{
+    const el = document.getElementById(id);
+    el.textContent = "—";
+    delete el.dataset.raw;
   });
-  const blockedCount = rcaWindows.filter(w => !w).length;
-  document.getElementById("rcaHint").style.display = blockedCount > 0 ? "block" : "none";
-  document.getElementById("rcaCloseBtn").style.display = "inline-flex";
+  document.getElementById("rcaResultNote").style.display = "none";
+}
 
-  const copyNote = document.getElementById("rcaCopyNote");
-  if(copyNote){
-    copyNote.style.display = "block";
-    clearTimeout(copyNote._hideTimer);
-    copyNote._hideTimer = setTimeout(()=>{ copyNote.style.display = "none"; }, 6000);
+function rcaMoney(n){
+  return (typeof n === "number" && isFinite(n)) ? "₹" + n.toFixed(2) : "—";
+}
+
+function rcaPrettyHead(head){
+  const t = String(head || "").replace(/_/g, " ").trim();
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : "First ledger amount";
+}
+
+function showRcaResult(p){
+  if(!p || typeof p !== "object") return;
+  clearTimeout(rcaWaitTimer);
+  try{ if(rcaWindow && !rcaWindow.closed) rcaWindow.close(); }catch(e){}
+  rcaWindow = null;
+  const total = typeof p.total === "number" ? p.total : null;
+  const amount = typeof p.amount === "number" ? p.amount : null;
+  const orderId = String(p.orderId || "");
+
+  document.getElementById("rcaResult").style.display = "block";
+  document.getElementById("rcaScriptHint").style.display = "none";
+  document.getElementById("rcaResultTitle").textContent = orderId ? "Order " + orderId : "Payout details";
+  document.getElementById("rcaResultTime").textContent = p.ts ? new Date(p.ts).toLocaleTimeString() : "";
+  document.getElementById("rcaAmountLabel").textContent = rcaPrettyHead(p.head);
+
+  const totalEl = document.getElementById("rcaTotalVal");
+  const amountEl = document.getElementById("rcaAmountVal");
+  totalEl.textContent = rcaMoney(total);
+  amountEl.textContent = rcaMoney(amount);
+  if(total !== null) totalEl.dataset.raw = String(total); else delete totalEl.dataset.raw;
+  if(amount !== null) amountEl.dataset.raw = String(amount); else delete amountEl.dataset.raw;
+
+  const notes = [];
+  const typed = document.getElementById("rcaOrderId").value.trim();
+  if(typed && orderId && typed !== orderId){
+    notes.push("These figures are for order " + orderId + ", which is different from the Order ID entered above.");
   }
+  if(Number(p.tripCount) > 1){
+    notes.push("This order has " + p.tripCount + " trips — only the first trip is shown.");
+  }
+  const noteEl = document.getElementById("rcaResultNote");
+  noteEl.textContent = notes.join(" ");
+  noteEl.style.display = notes.length ? "block" : "none";
 }
 
-function closeRcaTabs(){
-  rcaWindows.forEach(w=>{ try{ if(w && !w.closed) w.close(); }catch(e){} });
-  rcaWindows = [];
-  document.getElementById("rcaCloseBtn").style.display = "none";
-}
+window.addEventListener("message", (e)=>{
+  if(e.source !== window || e.origin !== window.location.origin) return;
+  const d = e.data;
+  if(!d || d.source !== "rc-userscript" || d.type !== "RCA_PAYLOAD") return;
+  showRcaResult(d.payload);
+});
+
+document.addEventListener("click", (e)=>{
+  const btn = e.target.closest(".rca-copy");
+  if(!btn) return;
+  const el = document.getElementById(btn.dataset.copy);
+  const raw = el && el.dataset.raw;
+  if(!raw) return;
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(raw).then(()=>{
+      const old = btn.textContent;
+      btn.textContent = "Copied";
+      setTimeout(()=>{ btn.textContent = old; }, 1200);
+    }).catch(()=>{});
+  }
+});
 
 function renderRespList(filter){
   const list = document.getElementById("respList");
@@ -1968,8 +2086,7 @@ function bindEvents(){
     openTemplateEditor("add", null);
   });
 
-  document.getElementById("rcaOpenBtn").addEventListener("click", openRcaTabs);
-  document.getElementById("rcaCloseBtn").addEventListener("click", closeRcaTabs);
+  document.getElementById("rcaOpenBtn").addEventListener("click", openRcaLookup);
 
   // View History button - shows full history page
   document.getElementById("viewHistoryBtn").addEventListener("click", showHistoryView);
